@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Sthirs/retro/compare/v1.0.4...v1.1.0) (2026-11-30)
+
+
+### Features
+
+* **meetings:** delete ended meetings and confirm meeting start  ([#42](https://github.com/Sthirs/retro/issues/42)) ([9311572](https://github.com/Sthirs/retro/commit/93115721bdbdbac4569ed6bb3f10dcd3b21ad0b9)), closes [#41](https://github.com/Sthirs/retro/issues/41)
+
 ## [1.0.4](https://github.com/Sthirs/retro/compare/v1.0.3...v1.0.4) (2026-11-30)
 
 

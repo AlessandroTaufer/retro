@@ -174,6 +174,10 @@ useChannel(
 
 // Switching team keeps this view alive: show the new team's board.
 watch(teamId, () => {
+  // A draft or a pending edit belongs to the previous team: close its dialog.
+  creatingStatus.value = null;
+  editingId.value = null;
+  deletingId.value = null;
   loaded.value = false;
   meetingIds.value = [];
   members.value = [];

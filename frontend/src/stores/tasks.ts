@@ -50,6 +50,8 @@ export const useTasksStore = defineStore('tasks', () => {
   let last: { teamId: string; filter: TaskFilter } | null = null;
   // Only the newest load may write its result: filters change while loading.
   let loadSeq = 0;
+  // Bumped by each of our own changes that lands.
+  let mutationRev = 0;
 
   /** The tasks of each column, sorted by `position` (plain string order). */
   const columns = computed(() => {
@@ -82,16 +84,26 @@ export const useTasksStore = defineStore('tasks', () => {
     tasks.value = tasks.value.map((t) => (t.id === task.id ? task : t));
   }
 
-  /** Loads a team's tasks, remembering the filter for later reloads. */
+  /**
+   * Loads a team's tasks, remembering the filter for later reloads. An answer
+   * overtaken by one of our own changes may predate it (and the change's echo
+   * does not reload the board), so it is asked again within the same load.
+   */
   async function load(teamId: string, filter: TaskFilter): Promise<void> {
     last = { teamId, filter };
     const seq = ++loadSeq;
     loading.value = true;
     error.value = null;
     try {
-      const res = await api.listTasks(teamId, filter);
-      if (res.status !== 200) throw apiError(res);
-      if (seq === loadSeq) tasks.value = res.data;
+      let data: TaskDto[];
+      for (;;) {
+        const rev = mutationRev;
+        const res = await api.listTasks(teamId, filter);
+        if (res.status !== 200) throw apiError(res);
+        data = res.data;
+        if (seq !== loadSeq || rev === mutationRev) break;
+      }
+      if (seq === loadSeq) tasks.value = data;
     } catch (e) {
       if (seq === loadSeq) error.value = errorCode(e);
     } finally {
@@ -110,8 +122,6 @@ export const useTasksStore = defineStore('tasks', () => {
    * predate that change, whose own echo does not reload the board.
    */
   let refreshWanted = false;
-  // Bumped by each of our own changes that lands.
-  let mutationRev = 0;
   async function refresh(): Promise<void> {
     if (!last) return;
     if (latestMove.size > 0 || loading.value) {

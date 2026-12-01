@@ -329,6 +329,30 @@ describe('tasks store', () => {
       expect(pending[2]!.path).toBe(TASKS_PATH);
     });
 
+    it('a load overtaken by a create asks again instead of dropping the new task', async () => {
+      const store = useTasksStore();
+      const pending = manualFetch();
+      const loading = store.load(TEAM_ID, {});
+      await flushPromises();
+      const creating = store.create(TEAM_ID, '<p>new</p>', 'active');
+      await flushPromises();
+      const created = task('n1', 'active', 'a9');
+      pending[1]!.answer(json(201, created));
+      await creating;
+      // The load's answer predates the create: it must not replace the board.
+      pending[0]!.answer(json(200, board()));
+      await flushPromises();
+      expect(store.loading).toBe(true);
+      expect(ids(store.columns.active)).toEqual(['n1']);
+      expect(pending).toHaveLength(3);
+      expect(pending[2]!.method).toBe('GET');
+      expect(pending[2]!.path).toBe(TASKS_PATH);
+      pending[2]!.answer(json(200, [...board(), created]));
+      await loading;
+      expect(store.loading).toBe(false);
+      expect(ids(store.columns.active)).toEqual(['a1', 'a2', 'a3', 'n1']);
+    });
+
     it('waits for a load in progress instead of overtaking it', async () => {
       const store = useTasksStore();
       const pending = manualFetch();

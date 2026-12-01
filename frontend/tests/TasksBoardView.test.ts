@@ -951,6 +951,32 @@ describe('Tasks board', () => {
       );
     });
 
+    it("switching team closes the New task dialog, so a draft never lands on the other team's board", async () => {
+      const { calls } = mockFetch({
+        ...routes([]),
+        'GET /api/v1/me': me([team(), team({ id: OTHER_TEAM_ID, name: 'Mobile Squad' })]),
+        [`GET /api/v1/teams/${OTHER_TEAM_ID}/tasks`]: { status: 200, body: [] },
+        [`GET /api/v1/teams/${OTHER_TEAM_ID}/members`]: { status: 200, body: [] },
+      });
+      const { wrapper, router } = await open();
+
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'New task')!
+        .trigger('click');
+      await flushPromises();
+      wrapper.findComponent(RichTextEditor).vm.$emit('update:modelValue', '<p>Draft</p>');
+      await flushPromises();
+      expect(dialog()).not.toBeNull();
+
+      await router.push({ path: `/teams/${OTHER_TEAM_ID}/tasks` });
+      await flushPromises();
+
+      expect(dialog()).toBeNull();
+      expect(wrapper.findComponent(RichTextEditor).exists()).toBe(false);
+      expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/tasks'))).toBe(false);
+    });
+
     it("a column's + opens the dialog on that column, and the task lands there", async () => {
       const created = task('n1', 'stuck', 'b0', { contentHtml: '<p>Fix the build</p>' });
       const { calls } = mockFetch({

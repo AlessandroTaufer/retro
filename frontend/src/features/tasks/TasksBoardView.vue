@@ -15,8 +15,10 @@ import {
 import { isOwnEvent } from '@/api/clientId';
 import AppIcon from '@/components/AppIcon.vue';
 import AppAlert from '@/components/ui/AppAlert.vue';
+import AppButton from '@/components/ui/AppButton.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import EditTaskDialog from '@/features/tasks/EditTaskDialog.vue';
+import NewTaskDialog from '@/features/tasks/NewTaskDialog.vue';
 import TaskColumn from '@/features/tasks/TaskColumn.vue';
 import TaskFilters from '@/features/tasks/TaskFilters.vue';
 import { useSessionStore } from '@/stores/session';
@@ -105,6 +107,8 @@ async function loadMembers(): Promise<void> {
 
 // The Edit and Delete dialogs are rendered once, here, not inside the cards:
 // a card is draggable, and its dialog controls must not start a drag.
+/** The column the New task dialog opens on; null while it is closed. */
+const creatingStatus = ref<TaskStatus | null>(null);
 const editingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
 const deleteBusy = ref(false);
@@ -188,8 +192,13 @@ watch(
 <template>
   <div class="board">
     <div class="board__header">
-      <h1 class="board__title">{{ t('tasks.title') }}</h1>
-      <p class="board__subtitle">{{ t('tasks.subtitle') }}</p>
+      <div class="board__heading">
+        <h1 class="board__title">{{ t('tasks.title') }}</h1>
+        <p class="board__subtitle">{{ t('tasks.subtitle') }}</p>
+      </div>
+      <AppButton variant="primary" size="touch" @click="creatingStatus = TaskStatus.active">
+        <AppIcon name="plus" />{{ t('tasks.new') }}
+      </AppButton>
     </div>
 
     <AppAlert v-if="errorText">{{ errorText }}</AppAlert>
@@ -220,10 +229,19 @@ watch(
           @edit="editingId = $event.id"
           @delete="askDelete"
           @moved="focusColumn"
+          @add="creatingStatus = $event"
         />
       </div>
     </div>
 
+    <NewTaskDialog
+      v-if="creatingStatus"
+      open
+      :status="creatingStatus"
+      :members="people"
+      :team-id="teamId"
+      @close="creatingStatus = null"
+    />
     <EditTaskDialog
       v-if="editingTask"
       open
@@ -256,6 +274,13 @@ watch(
   min-width: 0;
 }
 .board__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.board__heading {
   display: flex;
   flex-direction: column;
   gap: 4px;

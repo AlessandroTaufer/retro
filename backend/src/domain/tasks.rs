@@ -150,6 +150,22 @@ pub async fn insert(
     insert_from(db, team_id, author_id, status, raw_content, None, None).await
 }
 
+/// A member adds a task directly on the board (spec §10.1): at the end of the
+/// `status` column, linked to no meeting. Non-members get `team_not_found`.
+/// `client` is the tab that asked (see [`publish`]).
+pub async fn create(
+    db: &(impl TransactionTrait + ConnectionTrait),
+    team_id: Uuid,
+    actor: Uuid,
+    status: TaskStatus,
+    raw_content: &str,
+    client: Option<Uuid>,
+) -> Result<TaskView, AppError> {
+    teams::require_member(db, team_id, actor).await?;
+    let task = insert_from(db, team_id, actor, status, raw_content, None, client).await?;
+    view(db, task).await
+}
+
 /// Where a task was written: a meeting, for one of its groups (spec §9.5).
 #[derive(Debug, Clone, Copy)]
 pub struct Origin {

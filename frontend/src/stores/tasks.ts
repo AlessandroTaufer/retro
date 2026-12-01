@@ -224,6 +224,32 @@ export const useTasksStore = defineStore('tasks', () => {
     }
   }
 
+  /**
+   * Adds a task on the board, at the end of `status` (spec §10.1). Without a
+   * filter the server's copy joins the board at once; with one, the board is
+   * reloaded, as the new task may not match it.
+   */
+  async function create(teamId: string, contentHtml: string, status: TaskStatus): Promise<void> {
+    try {
+      const res = await api.createBoardTask(teamId, { content: contentHtml, status });
+      if (res.status !== 201) throw apiError(res);
+      mutationRev++;
+      error.value = null;
+      // The board may have moved to another team meanwhile.
+      if (last?.teamId !== teamId) return;
+      if (Object.values(last.filter).some(Boolean)) {
+        refreshWanted = true;
+        flushRefresh();
+      } else if (!tasks.value.some((t) => t.id === res.data.id)) {
+        tasks.value = [...tasks.value, res.data];
+        flushRefresh();
+      }
+    } catch (e) {
+      error.value = errorCode(e);
+      throw e;
+    }
+  }
+
   /** Edits a task's content; the server's sanitised copy replaces ours. */
   async function update(taskId: string, contentHtml: string): Promise<void> {
     try {
@@ -253,5 +279,18 @@ export const useTasksStore = defineStore('tasks', () => {
     }
   }
 
-  return { tasks, loading, error, columns, load, refresh, move, moveToEnd, update, remove, reset };
+  return {
+    tasks,
+    loading,
+    error,
+    columns,
+    load,
+    refresh,
+    move,
+    moveToEnd,
+    create,
+    update,
+    remove,
+    reset,
+  };
 });

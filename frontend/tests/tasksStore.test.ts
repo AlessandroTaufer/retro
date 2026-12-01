@@ -377,6 +377,54 @@ describe('tasks store', () => {
     expect(store.tasks.find((t) => t.id === 'a2')?.contentHtml).toBe('<p>edited</p>');
   });
 
+  it('create adds the server copy at the end of its column', async () => {
+    const created = task('n1', 'active', 'a9', { contentHtml: '<p>new</p>' });
+    const { calls } = mockFetch({
+      [`GET ${TASKS_PATH}`]: { status: 200, body: board() },
+      [`POST ${TASKS_PATH}`]: { status: 201, body: created },
+    });
+    const store = useTasksStore();
+    await store.load(TEAM_ID, {});
+
+    await store.create(TEAM_ID, '<p>new</p>', 'active');
+
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      content: '<p>new</p>',
+      status: 'active',
+    });
+    expect(ids(store.columns.active)).toEqual(['a1', 'a2', 'a3', 'n1']);
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+  });
+
+  it('create reloads a filtered board, which the new task may not match', async () => {
+    const { calls } = mockFetch({
+      [`GET ${TASKS_PATH}`]: { status: 200, body: [] },
+      [`POST ${TASKS_PATH}`]: { status: 201, body: task('n1', 'future', 'a0') },
+    });
+    const store = useTasksStore();
+    await store.load(TEAM_ID, { author: 'u9' });
+
+    await store.create(TEAM_ID, '<p>new</p>', 'future');
+    await flushPromises();
+
+    const gets = calls.filter((c) => c.method === 'GET').map((c) => c.path);
+    expect(gets).toEqual([`${TASKS_PATH}?author=u9`, `${TASKS_PATH}?author=u9`]);
+    expect(store.tasks).toEqual([]);
+  });
+
+  it('create records and rethrows a refusal', async () => {
+    mockFetch({
+      [`GET ${TASKS_PATH}`]: { status: 200, body: board() },
+      [`POST ${TASKS_PATH}`]: problem(400, 'invalid_task_content'),
+    });
+    const store = useTasksStore();
+    await store.load(TEAM_ID, {});
+
+    await expect(store.create(TEAM_ID, '<p></p>', 'done')).rejects.toBeTruthy();
+    expect(store.error).toBe('invalid_task_content');
+    expect(store.tasks).toHaveLength(5);
+  });
+
   it('records the error code when loading fails', async () => {
     mockFetch({ [`GET ${TASKS_PATH}`]: problem(403, 'forbidden') });
     const store = useTasksStore();

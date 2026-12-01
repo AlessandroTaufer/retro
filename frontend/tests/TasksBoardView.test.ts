@@ -82,7 +82,7 @@ describe('Tasks board', () => {
 
     expect(wrapper.get('h1').text()).toBe('Tasks');
     expect(wrapper.text()).toContain(
-      'Created during the Discuss phase of a meeting. Drag cards between columns, or use Move to… from the keyboard.',
+      'Add tasks here or during the Discuss phase of a meeting. Drag cards between columns, or use Move to… from the keyboard.',
     );
     const sections = wrapper.findAll('section[aria-label]');
     expect(sections.map((s) => s.attributes('aria-label'))).toEqual([
@@ -137,7 +137,7 @@ describe('Tasks board', () => {
     const { wrapper } = await open();
 
     expect(wrapper.text()).toContain(
-      'No tasks yet. Tasks are created in the Discuss phase of a meeting.',
+      'No tasks yet. Add one with New task, or during the Discuss phase of a meeting.',
     );
     expect(wrapper.findAll('section[aria-label]')).toHaveLength(4);
   });
@@ -927,6 +927,57 @@ describe('Tasks board', () => {
       expect(dialog(wrapper).get('[role="alert"]').text()).toContain('no longer exists');
       expect(board(wrapper).findAll('[role="alert"]')).toHaveLength(1);
       expect(column(wrapper, 'Active').findAll('article')).toHaveLength(1);
+    });
+  });
+
+  describe('new task', () => {
+    const dialog = () => document.querySelector<HTMLDialogElement>('dialog[open]');
+    const checked = () =>
+      dialog()?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.closest('label')
+        ?.textContent;
+
+    it('New task opens the dialog on Active', async () => {
+      mockFetch(routes([]));
+      const { wrapper } = await open();
+
+      const button = wrapper.findAll('button').find((b) => b.text() === 'New task')!;
+      await button.trigger('click');
+      await flushPromises();
+
+      expect(dialog()?.querySelector('h2')?.textContent).toBe('New task');
+      expect(checked()?.trim()).toBe('Active');
+      expect(dialog()?.textContent).toContain(
+        "Tasks added on the board aren't linked to a meeting.",
+      );
+    });
+
+    it("a column's + opens the dialog on that column, and the task lands there", async () => {
+      const created = task('n1', 'stuck', 'b0', { contentHtml: '<p>Fix the build</p>' });
+      const { calls } = mockFetch({
+        ...routes([task('s1', 'stuck', 'a0')]),
+        [`POST ${TASKS_PATH}`]: { status: 201, body: created },
+      });
+      const { wrapper } = await open();
+
+      await column(wrapper, 'Stuck').get('button[aria-label="Add task to Stuck"]').trigger('click');
+      await flushPromises();
+      expect(checked()?.trim()).toBe('Stuck');
+
+      wrapper.findComponent(RichTextEditor).vm.$emit('update:modelValue', '<p>Fix the build</p>');
+      await flushPromises();
+      const add = [...dialog()!.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Add task',
+      )!;
+      add.click();
+      await flushPromises();
+
+      const post = calls.find((c) => c.method === 'POST' && c.path === TASKS_PATH);
+      expect(post?.body).toEqual({ content: '<p>Fix the build</p>', status: 'stuck' });
+      expect(post?.headers.get('X-Client-Id')).toBe(CLIENT_ID);
+      expect(dialog()).toBeNull();
+      const cards = column(wrapper, 'Stuck').findAll('article');
+      expect(cards.map((c) => c.attributes('data-id'))).toEqual(['s1', 'n1']);
+      expect(column(wrapper, 'Stuck').get('[data-testid="count"]').text()).toBe('2');
     });
   });
 });
